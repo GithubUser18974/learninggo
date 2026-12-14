@@ -208,7 +208,7 @@ components:
                     enum: [REQUIRED, INVALID_FORMAT, TOO_SHORT, TOO_LONG, INVALID_VALUE, INVALID_ENCODING]
                   params:
                     type: object
-                    description: Values the message is built from, e.g. `{"min": 12}` for TOO_SHORT, `{"max": 128}` for TOO_LONG.
+                    description: 'Values the message is built from, e.g. `{"min": 12}` for TOO_SHORT, `{"max": 128}` for TOO_LONG.'
                     additionalProperties: { type: integer }
                   message: { type: string, description: Localized; see Accept-Language. }
 
