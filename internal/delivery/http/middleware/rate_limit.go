@@ -73,7 +73,7 @@ func (l *IPRateLimiter) Middleware(next http.Handler) http.Handler {
 			// capacity, or a client retrying early would be locked out longer.
 			reservation.Cancel()
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(delay.Seconds()))))
-			responses.Error(w, r, http.StatusTooManyRequests, responses.CodeRateLimited, "too many requests, please retry later")
+			responses.Error(w, r, http.StatusTooManyRequests, responses.CodeRateLimited)
 			return
 		}
 		next.ServeHTTP(w, r)

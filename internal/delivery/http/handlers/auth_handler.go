@@ -74,11 +74,16 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 func writeDecodeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, requests.ErrUnsupportedMediaType):
-		responses.Error(w, r, http.StatusUnsupportedMediaType, responses.CodeUnsupportedMediaType, "content type must be application/json")
+		responses.Error(w, r, http.StatusUnsupportedMediaType, responses.CodeUnsupportedMediaType)
 	case errors.Is(err, requests.ErrBodyTooLarge):
-		responses.Error(w, r, http.StatusRequestEntityTooLarge, responses.CodePayloadTooLarge, "request body is too large")
+		responses.Error(w, r, http.StatusRequestEntityTooLarge, responses.CodePayloadTooLarge)
 	default:
-		responses.Error(w, r, http.StatusBadRequest, responses.CodeMalformedJSON, err.Error())
+		// The decoder's English, technical description (for example
+		// `json: unknown field "status"`) helps developers but is not a
+		// customer-facing message, so it is logged, and the client gets the
+		// localized MALFORMED_JSON text.
+		logger.FromContext(r.Context()).InfoContext(r.Context(), "malformed request body", slog.String("reason", err.Error()))
+		responses.Error(w, r, http.StatusBadRequest, responses.CodeMalformedJSON)
 	}
 }
 
@@ -94,18 +99,18 @@ func writeRegisterError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &validationErr):
 		details := make([]responses.FieldDetail, 0, len(validationErr.Violations))
 		for _, v := range validationErr.Violations {
-			details = append(details, responses.FieldDetail{Field: v.Field, Code: v.Code, Message: v.Message})
+			details = append(details, responses.FieldDetail{Field: v.Field, Code: v.Code, Params: v.Params})
 		}
-		responses.Error(w, r, http.StatusUnprocessableEntity, responses.CodeValidationFailed, "the request contains invalid fields", details...)
+		responses.Error(w, r, http.StatusUnprocessableEntity, responses.CodeValidationFailed, details...)
 
 	case errors.Is(err, domainerrors.ErrEmailAlreadyRegistered):
-		responses.Error(w, r, http.StatusConflict, responses.CodeEmailAlreadyRegistered, "an account with this email already exists")
+		responses.Error(w, r, http.StatusConflict, responses.CodeEmailAlreadyRegistered)
 
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		// Either the server is overloaded (waiting for hashing capacity or a
 		// database connection took too long) or the client went away.
 		logger.FromContext(r.Context()).WarnContext(r.Context(), "register customer timed out", slog.Any("error", err))
-		responses.Error(w, r, http.StatusServiceUnavailable, responses.CodeServiceUnavailable, "the service is busy, please retry later")
+		responses.Error(w, r, http.StatusServiceUnavailable, responses.CodeServiceUnavailable)
 
 	default:
 		logger.FromContext(r.Context()).ErrorContext(r.Context(), "register customer failed", slog.Any("error", err))

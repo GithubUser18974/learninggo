@@ -8,11 +8,13 @@ import (
 	"learninggo/internal/delivery/http/handlers"
 	"learninggo/internal/delivery/http/middleware"
 	"learninggo/internal/delivery/http/responses"
+	"learninggo/internal/shared/i18n"
 )
 
 // Dependencies are the handlers and policies the router needs.
 type Dependencies struct {
 	Logger            *slog.Logger
+	I18n              *i18n.Bundle
 	Auth              *handlers.AuthHandler
 	Health            *handlers.HealthHandler
 	RegisterRateLimit *middleware.IPRateLimiter
@@ -21,8 +23,10 @@ type Dependencies struct {
 // New returns the application's root handler.
 //
 // Middleware order (outermost first): request ID (so every later log line
-// and error carries it), access log (so it sees the final status, including
-// recovered panics), panic recovery, security headers.
+// and error carries it), locale (so every later error, including 429 and
+// recovered panics, is in the caller's language), access log (so it sees
+// the final status, including recovered panics), panic recovery, security
+// headers.
 func New(d Dependencies) http.Handler {
 	mux := http.NewServeMux()
 
@@ -35,11 +39,12 @@ func New(d Dependencies) http.Handler {
 	// Catch-all so unknown paths get the standard JSON error shape instead
 	// of the default plain-text 404.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		responses.Error(w, r, http.StatusNotFound, responses.CodeNotFound, "resource not found")
+		responses.Error(w, r, http.StatusNotFound, responses.CodeNotFound)
 	})
 
 	return middleware.Chain(mux,
 		middleware.RequestID(d.Logger),
+		middleware.Locale(d.I18n),
 		middleware.AccessLog,
 		middleware.Recover,
 		middleware.SecurityHeaders,
@@ -52,6 +57,6 @@ func New(d Dependencies) http.Handler {
 func methodNotAllowed(allowed string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", allowed)
-		responses.Error(w, r, http.StatusMethodNotAllowed, responses.CodeMethodNotAllowed, "method not allowed")
+		responses.Error(w, r, http.StatusMethodNotAllowed, responses.CodeMethodNotAllowed)
 	})
 }

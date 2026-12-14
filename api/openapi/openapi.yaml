@@ -7,6 +7,12 @@ info:
     (`ErrorEnvelope`) with a stable `code`, and every response carries an
     `X-Request-ID` header that matches `error.request_id`; quote it when
     reporting a problem.
+
+    **Localization.** Error messages are returned in the language negotiated
+    from the `Accept-Language` request header. Supported: `en` (default) and
+    `ar`. The language used is reported in `Content-Language`. `code`,
+    `field` and `params` never change with the language, so clients may
+    ignore `message` and translate on their side.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -21,6 +27,8 @@ paths:
         lower-cased, and must be unique (case-insensitive). Rate limited per
         client IP (default 5 per minute, burst 5).
       tags: [auth]
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
@@ -37,6 +45,7 @@ paths:
           description: Account created.
           headers:
             X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+            Content-Language: { $ref: '#/components/headers/Content-Language' }
           content:
             application/json:
               schema:
@@ -61,13 +70,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              example:
-                error:
-                  code: VALIDATION_FAILED
-                  message: the request contains invalid fields
-                  request_id: c0871ffd972b77e6048a0b48369f053b
-                  details:
-                    - { field: password, code: TOO_SHORT, message: password must be at least 12 characters }
+              examples:
+                english:
+                  summary: Accept-Language en (or absent)
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: The request contains invalid fields.
+                      request_id: c0871ffd972b77e6048a0b48369f053b
+                      details:
+                        - { field: password, code: TOO_SHORT, params: { min: 12 }, message: Password must be at least 12 characters. }
+                arabic:
+                  summary: 'Accept-Language: ar-EG'
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: يحتوي الطلب على حقول غير صالحة.
+                      request_id: 69fe16716e8e0054343bca6de2e0c0d9
+                      details:
+                        - { field: password, code: TOO_SHORT, params: { min: 12 }, message: يجب ألا تقل كلمة المرور عن ١٢ حرفًا. }
         '429':
           description: Too many registrations from this IP (code `RATE_LIMITED`).
           headers:
@@ -100,9 +121,20 @@ paths:
         '503': { description: Not ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
 
 components:
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: Preferred languages (RFC 9110). Supported `en`, `ar`; anything else falls back to `en`.
+      schema: { type: string, example: 'ar-EG,ar;q=0.9,en;q=0.8' }
+
   headers:
     X-Request-ID:
       description: Correlation ID of the request.
+      schema: { type: string }
+    Content-Language:
+      description: Language of the messages in the response (`en` or `ar`).
       schema: { type: string }
 
   schemas:
@@ -162,7 +194,7 @@ components:
             code:
               type: string
               enum: [VALIDATION_FAILED, MALFORMED_JSON, UNSUPPORTED_MEDIA_TYPE, PAYLOAD_TOO_LARGE, EMAIL_ALREADY_REGISTERED, RATE_LIMITED, NOT_FOUND, METHOD_NOT_ALLOWED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
-            message: { type: string }
+            message: { type: string, description: Localized; see Accept-Language. }
             request_id: { type: string }
             details:
               type: array
@@ -174,7 +206,11 @@ components:
                   code:
                     type: string
                     enum: [REQUIRED, INVALID_FORMAT, TOO_SHORT, TOO_LONG, INVALID_VALUE, INVALID_ENCODING]
-                  message: { type: string }
+                  params:
+                    type: object
+                    description: Values the message is built from, e.g. `{"min": 12}` for TOO_SHORT, `{"max": 128}` for TOO_LONG.
+                    additionalProperties: { type: integer }
+                  message: { type: string, description: Localized; see Accept-Language. }
 
     HealthStatus:
       type: object

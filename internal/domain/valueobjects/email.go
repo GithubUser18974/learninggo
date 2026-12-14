@@ -39,14 +39,14 @@ func NewEmail(raw string) (Email, error) {
 	// Check encoding before normalizing: strings.ToLower silently replaces
 	// invalid bytes with U+FFFD, which would hide the problem.
 	if !utf8.ValidString(raw) {
-		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding, Message: "email must be valid UTF-8"}
+		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding}
 	}
 	normalized := strings.ToLower(strings.TrimSpace(raw))
 	if normalized == "" {
-		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired, Message: "email is required"}
+		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired}
 	}
 	if len(normalized) > maxEmailLength {
-		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Message: "email must be at most 254 bytes"}
+		return Email{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Params: map[string]int{"max": maxEmailLength}}
 	}
 
 	// net/mail implements the RFC 5322 address grammar. Requiring the parsed
@@ -75,5 +75,5 @@ func (e Email) String() string {
 }
 
 func invalidEmail() *domainerrors.Violation {
-	return &domainerrors.Violation{Field: "email", Code: domainerrors.CodeInvalidFormat, Message: "email must be a valid address such as name@example.com"}
+	return &domainerrors.Violation{Field: "email", Code: domainerrors.CodeInvalidFormat}
 }

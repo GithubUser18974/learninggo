@@ -40,6 +40,32 @@ The OpenAPI 3.1 spec is [api/openapi/openapi.yaml](api/openapi/openapi.yaml).
 | `GET` | `/health/live` | Liveness: the process is up. |
 | `GET` | `/health/ready` | Readiness: the database is reachable. |
 
+## Localization
+
+Error messages are returned in English or Arabic, chosen from the
+`Accept-Language` header (default English). Codes, fields and `params` are
+language-neutral. Catalogs live in
+[internal/shared/i18n/locales/](internal/shared/i18n/locales/) and are
+embedded into the binary.
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H 'Content-Type: application/json' -H 'Accept-Language: ar' -d '{}'
+```
+
+**Adding a language** (for example French):
+
+1. Copy `en.json` to `fr.json` (the file name must be a BCP 47 tag).
+2. Translate every value. Plural messages need the CLDR forms of that
+   language (French: `one`, `many`, `other`). See
+   [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html).
+3. Run `go test ./...`. The app refuses to start, and the tests fail, if a
+   key is missing or a placeholder is unknown.
+
+**Adding an error code or validation rule:** add its key (`error.<CODE>` or
+`violation.<field>.<CODE>`) to **every** catalog. The tests in
+`internal/delivery/http/responses` fail until you do.
+
 ## Configuration
 
 All configuration comes from environment variables. Template: [.env.example](.env.example).
@@ -95,3 +121,4 @@ make vuln                         # govulncheck
 - [Database](docs/database.md)
 - [ADR 0001: Modular monolith, Clean Architecture](docs/adr/0001-modular-monolith-clean-architecture.md)
 - [ADR 0002: Registration security](docs/adr/0002-customer-registration-security.md)
+- [ADR 0003: Localized error messages](docs/adr/0003-localized-error-messages.md)

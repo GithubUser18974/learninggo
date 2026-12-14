@@ -5,6 +5,11 @@
 //
 // Codes are stable and machine-readable; messages are safe to show to users
 // and never contain internal details (SQL, stack traces, hostnames).
+//
+// Messages are localized: they are looked up in the i18n catalogs using the
+// language the locale middleware negotiated for the request. Clients that
+// prefer to translate on their side can ignore "message" and use "code",
+// "field" and "params", which never change with the language.
 package responses
 
 import (
@@ -13,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"learninggo/internal/shared/i18n"
 	"learninggo/internal/shared/logger"
 )
 
@@ -50,8 +56,11 @@ type ErrorBody struct {
 
 // FieldDetail describes a validation problem on one request field.
 type FieldDetail struct {
-	Field   string `json:"field"`
-	Code    string `json:"code"`
+	Field string `json:"field"`
+	Code  string `json:"code"`
+	// Params are the values the message is built from, such as {"min": 12}.
+	Params map[string]int `json:"params,omitempty"`
+	// Message is filled in by Error from the catalogs; callers leave it empty.
 	Message string `json:"message"`
 }
 
@@ -85,11 +94,21 @@ func Data(w http.ResponseWriter, r *http.Request, status int, payload any) {
 	JSON(w, r, status, DataEnvelope{Data: payload})
 }
 
-// Error writes an error response carrying the request's correlation ID.
-func Error(w http.ResponseWriter, r *http.Request, status int, code, message string, details ...FieldDetail) {
+// Error writes an error response in the request's language, carrying the
+// request's correlation ID.
+//
+// The top-level message comes from the catalog key "error.<code>". Each
+// detail's message comes from "violation.<field>.<code>", falling back to
+// the generic "violation.<code>" when no field-specific text exists.
+func Error(w http.ResponseWriter, r *http.Request, status int, code string, details ...FieldDetail) {
+	loc := i18n.FromContext(r.Context())
+	for i := range details {
+		d := &details[i]
+		d.Message = loc.Translate(d.Params, "violation."+d.Field+"."+d.Code, "violation."+d.Code)
+	}
 	JSON(w, r, status, ErrorEnvelope{Error: ErrorBody{
 		Code:      code,
-		Message:   message,
+		Message:   loc.Translate(nil, "error."+code),
 		RequestID: RequestID(r.Context()),
 		Details:   details,
 	}})
@@ -98,5 +117,5 @@ func Error(w http.ResponseWriter, r *http.Request, status int, code, message str
 // InternalError writes a generic 500. The underlying cause must be logged by
 // the caller; it is never sent to the client.
 func InternalError(w http.ResponseWriter, r *http.Request) {
-	Error(w, r, http.StatusInternalServerError, CodeInternal, "an unexpected error occurred")
+	Error(w, r, http.StatusInternalServerError, CodeInternal)
 }

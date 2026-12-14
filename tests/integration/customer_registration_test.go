@@ -36,6 +36,7 @@ import (
 	"learninggo/internal/infrastructure/database/postgres"
 	"learninggo/internal/infrastructure/security"
 	"learninggo/internal/infrastructure/system"
+	"learninggo/internal/shared/i18n"
 )
 
 func openPool(t *testing.T) *pgxpool.Pool {
@@ -168,8 +169,14 @@ func TestRegisterEndpointEndToEnd(t *testing.T) {
 	limiter := middleware.NewIPRateLimiter(60, 10, time.Minute)
 	t.Cleanup(limiter.Stop)
 
+	bundle, err := i18n.NewBundle()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	handler := routes.New(routes.Dependencies{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		I18n:   bundle,
 		Auth: handlers.NewAuthHandler(usecases.NewRegisterCustomer(
 			postgres.NewCustomerRepository(pool, 3*time.Second), hasher, system.UUIDv7Generator{}, system.UTCClock{})),
 		Health:            handlers.NewHealthHandler(pool),

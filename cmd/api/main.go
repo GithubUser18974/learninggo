@@ -24,6 +24,7 @@ import (
 	"learninggo/internal/infrastructure/database/postgres"
 	"learninggo/internal/infrastructure/security"
 	"learninggo/internal/infrastructure/system"
+	"learninggo/internal/shared/i18n"
 	"learninggo/internal/shared/logger"
 )
 
@@ -47,6 +48,13 @@ func run() error {
 
 	log := logger.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(log)
+
+	// Catalogs are validated here, so a missing or broken translation stops
+	// startup instead of reaching customers.
+	translations, err := i18n.NewBundle()
+	if err != nil {
+		return fmt.Errorf("load translations: %w", err)
+	}
 
 	// ctx is cancelled on SIGINT/SIGTERM, which starts graceful shutdown.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -81,6 +89,7 @@ func run() error {
 		Addr: cfg.HTTP.Addr,
 		Handler: routes.New(routes.Dependencies{
 			Logger:            log,
+			I18n:              translations,
 			Auth:              handlers.NewAuthHandler(registerCustomer),
 			Health:            handlers.NewHealthHandler(pool),
 			RegisterRateLimit: registerLimiter,

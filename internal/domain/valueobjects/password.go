@@ -44,22 +44,22 @@ func NewPassword(raw string, email Email) (Password, error) {
 	const field = "password"
 
 	if raw == "" {
-		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired, Message: "password is required"}
+		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired}
 	}
 	if !utf8.ValidString(raw) {
-		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding, Message: "password must be valid UTF-8"}
+		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding}
 	}
 
 	normalized := norm.NFKC.String(raw)
 	length := utf8.RuneCountInString(normalized)
 	if length < MinPasswordLength {
-		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooShort, Message: "password must be at least 12 characters"}
+		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooShort, Params: map[string]int{"min": MinPasswordLength}}
 	}
 	if length > MaxPasswordLength {
-		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Message: "password must be at most 128 characters"}
+		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Params: map[string]int{"max": MaxPasswordLength}}
 	}
 	if email.String() != "" && strings.EqualFold(normalized, email.String()) {
-		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidValue, Message: "password must not be the same as the email address"}
+		return Password{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidValue}
 	}
 
 	return Password{value: normalized}, nil

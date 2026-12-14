@@ -1,0 +1,55 @@
+{
+  "error.EMAIL_ALREADY_REGISTERED": "An account with this email already exists.",
+  "error.INTERNAL_ERROR": "An unexpected error occurred.",
+  "error.MALFORMED_JSON": "The request body must be a single valid JSON object containing only the documented fields.",
+  "error.METHOD_NOT_ALLOWED": "This method is not allowed for this resource.",
+  "error.NOT_FOUND": "The requested resource was not found.",
+  "error.PAYLOAD_TOO_LARGE": "The request body is too large.",
+  "error.RATE_LIMITED": "Too many requests. Please try again later.",
+  "error.SERVICE_UNAVAILABLE": "The service is busy. Please try again later.",
+  "error.UNSUPPORTED_MEDIA_TYPE": "The Content-Type must be application/json.",
+  "error.VALIDATION_FAILED": "The request contains invalid fields.",
+  "violation.INVALID_ENCODING": "This value contains invalid characters.",
+  "violation.INVALID_FORMAT": "This value has an invalid format.",
+  "violation.INVALID_VALUE": "This value is not allowed.",
+  "violation.REQUIRED": "This field is required.",
+  "violation.TOO_LONG": {
+    "count": "max",
+    "one": "This value must be at most {max} character.",
+    "other": "This value must be at most {max} characters."
+  },
+  "violation.TOO_SHORT": {
+    "count": "min",
+    "one": "This value must be at least {min} character.",
+    "other": "This value must be at least {min} characters."
+  },
+  "violation.country_code.INVALID_VALUE": "Country must be a two-letter ISO 3166-1 code, such as EG or DE.",
+  "violation.country_code.REQUIRED": "Country is required.",
+  "violation.email.INVALID_ENCODING": "Email contains invalid characters.",
+  "violation.email.INVALID_FORMAT": "Enter a valid email address, such as name@example.com.",
+  "violation.email.REQUIRED": "Email is required.",
+  "violation.email.TOO_LONG": "Email is too long.",
+  "violation.full_name.INVALID_ENCODING": "Full name contains invalid characters.",
+  "violation.full_name.INVALID_VALUE": "Full name contains characters that are not allowed.",
+  "violation.full_name.REQUIRED": "Full name is required.",
+  "violation.full_name.TOO_LONG": {
+    "count": "max",
+    "one": "Full name must be at most {max} character.",
+    "other": "Full name must be at most {max} characters."
+  },
+  "violation.language.INVALID_VALUE": "Language must be a BCP 47 language tag, such as ar, ar-EG or en-GB.",
+  "violation.language.REQUIRED": "Language is required.",
+  "violation.password.INVALID_ENCODING": "Password contains invalid characters.",
+  "violation.password.INVALID_VALUE": "Password must not be the same as your email address.",
+  "violation.password.REQUIRED": "Password is required.",
+  "violation.password.TOO_LONG": {
+    "count": "max",
+    "one": "Password must be at most {max} character.",
+    "other": "Password must be at most {max} characters."
+  },
+  "violation.password.TOO_SHORT": {
+    "count": "min",
+    "one": "Password must be at least {min} character.",
+    "other": "Password must be at least {min} characters."
+  }
+}

@@ -33,19 +33,19 @@ func NewFullName(raw string) (FullName, error) {
 	const field = "full_name"
 
 	if !utf8.ValidString(raw) {
-		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding, Message: "full name must be valid UTF-8"}
+		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidEncoding}
 	}
 
 	normalized := strings.Join(strings.Fields(norm.NFC.String(raw)), " ")
 	if normalized == "" {
-		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired, Message: "full name is required"}
+		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired}
 	}
 	if utf8.RuneCountInString(normalized) > MaxFullNameLength {
-		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Message: "full name must be at most 100 characters"}
+		return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeTooLong, Params: map[string]int{"max": MaxFullNameLength}}
 	}
 	for _, r := range normalized {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidValue, Message: "full name contains characters that are not allowed"}
+			return FullName{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeInvalidValue}
 		}
 	}
 

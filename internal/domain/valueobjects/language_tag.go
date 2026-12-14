@@ -30,7 +30,7 @@ func NewLanguageTag(raw string) (LanguageTag, error) {
 
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return LanguageTag{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired, Message: "language is required"}
+		return LanguageTag{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired}
 	}
 	if len(trimmed) > maxLanguageTagLength {
 		return LanguageTag{}, invalidLanguage()
@@ -55,5 +55,5 @@ func (l LanguageTag) String() string {
 }
 
 func invalidLanguage() *domainerrors.Violation {
-	return &domainerrors.Violation{Field: "language", Code: domainerrors.CodeInvalidValue, Message: "language must be a BCP 47 language tag such as ar, ar-EG or en-GB"}
+	return &domainerrors.Violation{Field: "language", Code: domainerrors.CodeInvalidValue}
 }

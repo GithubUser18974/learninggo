@@ -21,6 +21,7 @@ import (
 	domainerrors "learninggo/internal/domain/errors"
 	"learninggo/internal/infrastructure/security"
 	"learninggo/internal/infrastructure/system"
+	"learninggo/internal/shared/i18n"
 )
 
 // These tests exercise the full HTTP stack (router, middleware, handler,
@@ -64,9 +65,14 @@ func newTestServer(t *testing.T, ratePerMinute, burst int, db stubPinger) *testS
 	repo := &memoryRepo{customers: map[string]*entities.Customer{}}
 	limiter := middleware.NewIPRateLimiter(ratePerMinute, burst, time.Minute)
 	t.Cleanup(limiter.Stop)
+	bundle, err := i18n.NewBundle()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	h := New(Dependencies{
 		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		I18n:              bundle,
 		Auth:              handlers.NewAuthHandler(usecases.NewRegisterCustomer(repo, hasher, system.UUIDv7Generator{}, system.UTCClock{})),
 		Health:            handlers.NewHealthHandler(db),
 		RegisterRateLimit: limiter,
@@ -333,5 +339,104 @@ func TestHealthProbes(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "10.0.0.5") {
 		t.Fatal("readiness must not leak infrastructure details")
+	}
+}
+
+func (s *testServer) registerIn(lang, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Language", lang)
+	req.RemoteAddr = "203.0.113.10:51234"
+	rec := httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestValidationErrorsAreLocalized(t *testing.T) {
+	body := `{"email":"bad","password":"short","full_name":"Jane","country_code":"EG","language":"en"}`
+	tests := []struct {
+		acceptLanguage string
+		wantLanguage   string
+		wantTop        string
+		wantPassword   string
+	}{
+		{"", "en", "The request contains invalid fields.", "Password must be at least 12 characters."},
+		{"en-US", "en", "The request contains invalid fields.", "Password must be at least 12 characters."},
+		{"ar-EG,ar;q=0.9", "ar", "يحتوي الطلب على حقول غير صالحة.", "يجب ألا تقل كلمة المرور عن ١٢ حرفًا."},
+		{"fr-FR", "en", "The request contains invalid fields.", "Password must be at least 12 characters."},
+	}
+	for _, tt := range tests {
+		t.Run("lang="+tt.acceptLanguage, func(t *testing.T) {
+			s := newTestServer(t, 60, 10, stubPinger{})
+			rec := s.registerIn(tt.acceptLanguage, body)
+
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d", rec.Code)
+			}
+			if got := rec.Header().Get("Content-Language"); got != tt.wantLanguage {
+				t.Errorf("Content-Language = %q, want %q", got, tt.wantLanguage)
+			}
+			if !strings.Contains(rec.Header().Get("Vary"), "Accept-Language") {
+				t.Error("responses must vary by Accept-Language")
+			}
+
+			got := decodeError(t, rec)
+			if got.Message != tt.wantTop {
+				t.Errorf("message = %q, want %q", got.Message, tt.wantTop)
+			}
+			for _, d := range got.Details {
+				if d.Field != "password" {
+					continue
+				}
+				if d.Message != tt.wantPassword {
+					t.Errorf("password message = %q, want %q", d.Message, tt.wantPassword)
+				}
+				// Code and params are language-neutral, for clients that
+				// translate on their side.
+				if d.Code != domainerrors.CodeTooShort || d.Params["min"] != 12 {
+					t.Errorf("password code/params = %s %v", d.Code, d.Params)
+				}
+			}
+		})
+	}
+}
+
+func TestNonValidationErrorsAreLocalized(t *testing.T) {
+	s := newTestServer(t, 60, 10, stubPinger{})
+	if rec := s.registerIn("ar", validBody); rec.Code != http.StatusCreated {
+		t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := s.registerIn("ar", validBody)
+	if got := decodeError(t, rec); got.Message != "يوجد حساب مسجّل بهذا البريد الإلكتروني بالفعل." {
+		t.Fatalf("409 message = %q", got.Message)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/nope", nil)
+	req.Header.Set("Accept-Language", "ar")
+	rec = httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	if got := decodeError(t, rec); got.Message != "المورد المطلوب غير موجود." {
+		t.Fatalf("404 message = %q", got.Message)
+	}
+}
+
+func TestRateLimitErrorIsLocalized(t *testing.T) {
+	s := newTestServer(t, 1, 1, stubPinger{})
+	s.registerIn("ar", `{}`)
+	rec := s.registerIn("ar", `{}`)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := decodeError(t, rec); got.Message != "طلبات كثيرة جدًا. يرجى المحاولة مرة أخرى لاحقًا." {
+		t.Fatalf("429 message = %q", got.Message)
+	}
+}
+
+func TestMalformedJSONDoesNotLeakDecoderDetails(t *testing.T) {
+	s := newTestServer(t, 60, 10, stubPinger{})
+	rec := s.registerIn("en", `{"email":"a@example.com","status":"admin"}`)
+	got := decodeError(t, rec)
+	if strings.Contains(got.Message, "json:") || strings.Contains(got.Message, "status") {
+		t.Fatalf("technical decoder text leaked: %q", got.Message)
 	}
 }

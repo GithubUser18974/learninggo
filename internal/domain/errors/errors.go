@@ -9,6 +9,8 @@ package domainerrors
 
 import (
 	"errors"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -29,18 +31,37 @@ const (
 
 // Violation describes a single business-rule violation on one attribute.
 // It implements error so value-object constructors can return it directly.
+//
+// A Violation deliberately carries no human-readable text. Wording and
+// language are presentation concerns: the delivery layer turns Field, Code
+// and Params into a message in the caller's language.
 type Violation struct {
 	// Field is the attribute that failed validation (for example "email").
 	Field string
 	// Code is a stable, machine-readable violation code (see Code* constants).
 	Code string
-	// Message is a human-readable explanation that is safe to show to clients.
-	Message string
+	// Params holds the values a message needs, such as {"min": 12} for
+	// TOO_SHORT. They are exposed to clients so a frontend that translates
+	// codes itself never has to hardcode the limits. Nil when not needed.
+	Params map[string]int
 }
 
-// Error implements the error interface.
+// Error implements the error interface. The text is for logs and
+// developers, not for end users.
 func (v *Violation) Error() string {
-	return v.Field + ": " + v.Message
+	if len(v.Params) == 0 {
+		return v.Field + ": " + v.Code
+	}
+	keys := make([]string, 0, len(v.Params))
+	for k := range v.Params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+strconv.Itoa(v.Params[k]))
+	}
+	return v.Field + ": " + v.Code + " (" + strings.Join(parts, ", ") + ")"
 }
 
 // ValidationError aggregates every violation found while validating a

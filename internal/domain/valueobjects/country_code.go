@@ -30,7 +30,7 @@ func NewCountryCode(raw string) (CountryCode, error) {
 
 	normalized := strings.ToUpper(strings.TrimSpace(raw))
 	if normalized == "" {
-		return CountryCode{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired, Message: "country code is required"}
+		return CountryCode{}, &domainerrors.Violation{Field: field, Code: domainerrors.CodeRequired}
 	}
 	if len(normalized) != 2 || normalized[0] < 'A' || normalized[0] > 'Z' || normalized[1] < 'A' || normalized[1] > 'Z' {
 		return CountryCode{}, invalidCountry()
@@ -50,5 +50,5 @@ func (c CountryCode) String() string {
 }
 
 func invalidCountry() *domainerrors.Violation {
-	return &domainerrors.Violation{Field: "country_code", Code: domainerrors.CodeInvalidValue, Message: "country code must be an ISO 3166-1 alpha-2 code such as EG or DE"}
+	return &domainerrors.Violation{Field: "country_code", Code: domainerrors.CodeInvalidValue}
 }
