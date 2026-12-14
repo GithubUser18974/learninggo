@@ -1,0 +1,183 @@
+openapi: 3.1.0
+info:
+  title: E-Commerce API
+  version: 1.0.0
+  description: |
+    Public HTTP API. All responses are JSON. Errors share one shape
+    (`ErrorEnvelope`) with a stable `code`, and every response carries an
+    `X-Request-ID` header that matches `error.request_id`; quote it when
+    reporting a problem.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+paths:
+  /api/v1/auth/register:
+    post:
+      operationId: registerCustomer
+      summary: Register a customer account
+      description: |
+        Creates an active customer account. Email addresses are trimmed and
+        lower-cased, and must be unique (case-insensitive). Rate limited per
+        client IP (default 5 per minute, burst 5).
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterCustomerRequest' }
+            example:
+              email: jane@example.com
+              password: correct horse battery
+              full_name: Jane Doe
+              country_code: EG
+              language: ar-EG
+      responses:
+        '201':
+          description: Account created.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Customer' }
+        '400':
+          description: Body is not a single valid JSON object, or contains unknown fields (code `MALFORMED_JSON`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '409':
+          description: An account with this email already exists (code `EMAIL_ALREADY_REGISTERED`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '413':
+          description: Body larger than 8 KiB (code `PAYLOAD_TOO_LARGE`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '415':
+          description: Content-Type is not application/json (code `UNSUPPORTED_MEDIA_TYPE`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '422':
+          description: One or more fields are invalid (code `VALIDATION_FAILED`); `details` lists every problem.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example:
+                error:
+                  code: VALIDATION_FAILED
+                  message: the request contains invalid fields
+                  request_id: c0871ffd972b77e6048a0b48369f053b
+                  details:
+                    - { field: password, code: TOO_SHORT, message: password must be at least 12 characters }
+        '429':
+          description: Too many registrations from this IP (code `RATE_LIMITED`).
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema: { type: integer }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '500':
+          description: Unexpected error (code `INTERNAL_ERROR`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '503':
+          description: Server busy, retry later (code `SERVICE_UNAVAILABLE`).
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+
+  /health/live:
+    get:
+      operationId: liveness
+      summary: Liveness probe (process is up; checks no dependency)
+      tags: [health]
+      responses:
+        '200': { description: Alive, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+
+  /health/ready:
+    get:
+      operationId: readiness
+      summary: Readiness probe (database reachable)
+      tags: [health]
+      responses:
+        '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+        '503': { description: Not ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+
+components:
+  headers:
+    X-Request-ID:
+      description: Correlation ID of the request.
+      schema: { type: string }
+
+  schemas:
+    RegisterCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, full_name, country_code, language]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Bare address; display-name forms are rejected. Stored trimmed and lower-cased.
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+          description: |
+            12–128 characters (Unicode code points, after NFKC normalization).
+            No composition rules. Must not equal the email address.
+        full_name:
+          type: string
+          maxLength: 100
+          description: Any script. Whitespace is trimmed and collapsed; control characters are rejected.
+        country_code:
+          type: string
+          pattern: '^[A-Za-z]{2}$'
+          description: ISO 3166-1 alpha-2 country of residence. Stored upper-case.
+          example: EG
+        language:
+          type: string
+          maxLength: 35
+          description: BCP 47 language tag. Stored in canonical form.
+          example: ar-EG
+
+    Customer:
+      type: object
+      required: [id, email, full_name, country_code, language, status, created_at]
+      properties:
+        id: { type: string, format: uuid, description: UUIDv7 }
+        email: { type: string, format: email }
+        full_name: { type: string }
+        country_code: { type: string, example: EG }
+        language: { type: string, example: ar-EG }
+        status: { type: string, enum: [active] }
+        created_at: { type: string, format: date-time, description: UTC }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_FAILED, MALFORMED_JSON, UNSUPPORTED_MEDIA_TYPE, PAYLOAD_TOO_LARGE, EMAIL_ALREADY_REGISTERED, RATE_LIMITED, NOT_FOUND, METHOD_NOT_ALLOWED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+            message: { type: string }
+            request_id: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, code, message]
+                properties:
+                  field: { type: string, example: password }
+                  code:
+                    type: string
+                    enum: [REQUIRED, INVALID_FORMAT, TOO_SHORT, TOO_LONG, INVALID_VALUE, INVALID_ENCODING]
+                  message: { type: string }
+
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
